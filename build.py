@@ -65,6 +65,25 @@ def make_record(k,url,html):
  rows=extract(html); parts=segment(rows)
  assert ''.join(parts)==''.join(rows)
  return {'key':k,'title':LABELS[k],'source':url,'source_sha256':digest(html),'segments':[{'id':f'{k}-{i:04}-{digest(t)[:12]}','text':t} for i,t in enumerate(parts,1)]}
+def make_classic_record(k,url,html):
+ if k not in KEYS:raise ValueError('未知篇章')
+ classic_source.check_url(url)
+ rows=classic_source.text_rows(html);info=diagnostics(rows)
+ if k.isdigit() and not info['marker_counts']:raise ValueError('篇章缺少古注標記；停止保存')
+ parts=[]
+ for row_no,row in enumerate(rows,1):
+  for span in split_row(row):
+   cursor=span['start']
+   for t in segment([span['text']]):
+    parts.append({'text':t,'layer':span['layer'],'source_row':row_no,'source_offset':cursor})
+    cursor+=len(t)
+  if ''.join(x['text'] for x in parts if x['source_row']==row_no)!=row:
+   raise ValueError('原文列還原失敗')
+ if ''.join(x['text'] for x in parts)!=''.join(rows):raise ValueError('段落文字不一致')
+ return {'key':k,'title':LABELS[k],'source':url,'source_sha256':digest(html),
+         'source_rows_sha256':digest('\n'.join(rows)),'source_row_count':len(rows),
+         'source_rights_statement':classic_source.RIGHTS,'source_status':'內容未經校對；底本版本及古注疏待影像核對',
+         'layer_diagnostics':info,'segments':[dict(p,id=f'{k}-{i:04}-{digest(p["text"])[:12]}') for i,p in enumerate(parts,1)]}
 def readings(text):
  chars=sorted(set(HAN.findall(text)))
  if not chars:return {}
@@ -88,20 +107,7 @@ def run(state, out, fixture=False, offline=False, volume='all'):
   missing=[k for k in KEYS if not (src/f'{k}.json').exists()]
   if missing:
    urls=classic_source.catalog(classic_source.fetch_html(classic_source.BASE));time.sleep(2);k=missing[0]
-   html=classic_source.fetch_html(urls[k]);rows=classic_source.text_rows(html)
-   info=diagnostics(rows)
-   if k.isdigit() and not info['marker_counts']:raise ValueError('篇章缺少古注標記；停止保存')
-   parts=[]
-   for row_no,row in enumerate(rows,1):
-    for span in split_row(row):
-     cursor=span['start']
-     for t in segment([span['text']]):
-      parts.append({'text':t,'layer':span['layer'],'source_row':row_no,'source_offset':cursor})
-      cursor+=len(t)
-   if ''.join(x['text'] for x in parts)!=''.join(rows):raise ValueError('段落文字不一致')
-   rec={'key':k,'title':LABELS[k],'source':urls[k],'source_sha256':digest(html),
-        'source_rights_statement':classic_source.RIGHTS,'source_status':'內容未經校對；底本版本及古注疏待影像核對',
-        'layer_diagnostics':info,'segments':[dict(p,id=f'{k}-{i:04}-{digest(p["text"])[:12]}') for i,p in enumerate(parts,1)]}
+   rec=make_classic_record(k,urls[k],classic_source.fetch_html(urls[k]))
    save(src/f'{k}.json',rec)
  records=[]
  for k in selected:
