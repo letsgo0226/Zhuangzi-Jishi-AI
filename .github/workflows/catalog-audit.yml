@@ -1,0 +1,32 @@
+name: Full catalog metadata audit
+on:
+  pull_request:
+    paths:
+      - 'catalog_audit.py'
+      - 'tests/test_catalog_audit.py'
+      - '.github/workflows/catalog-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: zhuangzi-full-catalog-audit
+  cancel-in-progress: false
+jobs:
+  inventory:
+    if: github.event.repository.visibility == 'public' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install beautifulsoup4==4.13.4 requests==2.32.5
+      - run: python -m unittest discover -s tests -p test_catalog_audit.py
+      - name: Sequential read-only inventory of 37 sections
+        run: python catalog_audit.py --out catalog-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalog-metadata-only
+          path: catalog-audit.json
+          if-no-files-found: warn
+          retention-days: 7
