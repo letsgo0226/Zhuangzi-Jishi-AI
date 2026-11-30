@@ -1,0 +1,74 @@
+name: Zhuangzi edition draft
+on:
+  pull_request:
+    paths:
+      - 'build.py'
+      - 'render.py'
+      - 'requirements.txt'
+      - 'tests/**'
+      - '.github/workflows/edition.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '23 1 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: zhuangzi-edition-draft
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libicu-dev icu-devtools fonts-noto-cjk
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests && python build.py --fixture --state "$RUNNER_TEMP/fixture" --out out
+      - run: python -m playwright install --with-deps chromium && python render.py out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixture-only
+          path: out/
+  edition:
+    if: github.event_name != 'pull_request' && vars.ENABLE_EDITION_PIPELINE == 'true' && vars.SOURCE_REUSE_APPROVED == 'true' && github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y icu-devtools fonts-noto-cjk
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: Restore dedicated state branch
+        run: |
+          set -eu
+          git config user.name 'edition-bot'
+          git config user.email 'edition-bot@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin refs/heads/edition-progress >/dev/null; then
+            git fetch origin refs/heads/edition-progress:refs/remotes/origin/edition-progress
+            git worktree add --detach "$RUNNER_TEMP/edition" refs/remotes/origin/edition-progress
+          else
+            git worktree add --detach "$RUNNER_TEMP/edition" HEAD
+          fi
+      - name: Import next section and render draft
+        run: |
+          set -eu
+          python -m unittest discover -s tests
+          python build.py --state "$RUNNER_TEMP/edition/state" --out out
+          python render.py out
+      - name: Persist only edition state (no default-branch changes)
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/edition"
+          git add state
+          if ! git diff --cached --quiet; then
+            git commit -m 'Import next edition source section'
+            git push origin HEAD:refs/heads/edition-progress
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhuangzi-edition-draft
+          path: out/
