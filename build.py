@@ -5,6 +5,7 @@ from urllib.parse import urljoin, urlparse
 from html import escape
 from bs4 import BeautifulSoup
 import requests
+import classic_source
 BASE='https://ancient-china-books.github.io/zhuangzijishi/'
 TITLES='逍遙遊 齊物論 養生主 人間世 德充符 大宗師 應帝王 駢拇 馬蹄 胠篋 在宥 天地 天道 天運 刻意 繕性 秋水 至樂 達生 山木 田子方 知北遊 庚桑楚 徐無鬼 則陽 外物 寓言 讓王 盜跖 說劍 漁父 列御寇 天下'.split()
 NUM='一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 十六 十七 十八 十九 二十 二十一 二十二 二十三 二十四 二十五 二十六 二十七 二十八 二十九 三十 三十一 三十二 三十三'.split()
@@ -85,7 +86,13 @@ def run(state, out, fixture=False, offline=False, volume='all'):
  elif not offline:
   missing=[k for k in KEYS if not (src/f'{k}.json').exists()]
   if missing:
-   urls=index(fetch(BASE));time.sleep(1);k=missing[0];html=fetch(urls[k]);save(src/f'{k}.json',make_record(k,urls[k],html))
+   urls=classic_source.catalog(classic_source.fetch_html(classic_source.BASE));time.sleep(2);k=missing[0]
+   html=classic_source.fetch_html(urls[k]);rows=classic_source.text_rows(html);parts=segment(rows)
+   if ''.join(parts)!=''.join(rows):raise ValueError('段落文字不一致')
+   rec={'key':k,'title':LABELS[k],'source':urls[k],'source_sha256':digest(html),
+        'source_rights_statement':classic_source.RIGHTS,'source_status':'內容未經校對；底本版本及古注疏待影像核對',
+        'segments':[{'id':f'{k}-{i:04}-{digest(t)[:12]}','text':t} for i,t in enumerate(parts,1)]}
+   save(src/f'{k}.json',rec)
  records=[]
  for k in selected:
   p=src/f'{k}.json'
@@ -106,6 +113,8 @@ def run(state, out, fixture=False, offline=False, volume='all'):
  body.append('<h2>篇目與收錄狀態</h2><ul>'+''.join('<li>'+escape(LABELS[k])+('（未收錄）' if k in missing_sections else '（已有底本，待校）')+'</li>' for k in selected)+'</ul>')
  for rec in records:
   body.append(f'<h1>{escape(rec["title"])}</h1><p class="meta">來源：{escape(rec["source"])}<br>SHA-256：{rec["source_sha256"]}</p>')
+  if rec.get('source_rights_statement'):
+   body.append('<p class="meta">來源聲明：'+escape(rec['source_rights_statement'])+'；'+escape(rec.get('source_status','待校'))+'</p>')
   r=readings(''.join(s['text'] for s in rec['segments']))
   for s in rec['segments']:
    total+=1; sid=s['id']; text=s['text']; a=trans/f'{sid}.json'; d=load(a) if a.exists() else {}
