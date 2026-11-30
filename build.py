@@ -6,6 +6,7 @@ from html import escape
 from bs4 import BeautifulSoup
 import requests
 import classic_source
+from layers import split_row, DISPLAY, diagnostics
 BASE='https://ancient-china-books.github.io/zhuangzijishi/'
 TITLES='逍遙遊 齊物論 養生主 人間世 德充符 大宗師 應帝王 駢拇 馬蹄 胠篋 在宥 天地 天道 天運 刻意 繕性 秋水 至樂 達生 山木 田子方 知北遊 庚桑楚 徐無鬼 則陽 外物 寓言 讓王 盜跖 說劍 漁父 列御寇 天下'.split()
 NUM='一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 十六 十七 十八 十九 二十 二十一 二十二 二十三 二十四 二十五 二十六 二十七 二十八 二十九 三十 三十一 三十二 三十三'.split()
@@ -87,11 +88,20 @@ def run(state, out, fixture=False, offline=False, volume='all'):
   missing=[k for k in KEYS if not (src/f'{k}.json').exists()]
   if missing:
    urls=classic_source.catalog(classic_source.fetch_html(classic_source.BASE));time.sleep(2);k=missing[0]
-   html=classic_source.fetch_html(urls[k]);rows=classic_source.text_rows(html);parts=segment(rows)
-   if ''.join(parts)!=''.join(rows):raise ValueError('段落文字不一致')
+   html=classic_source.fetch_html(urls[k]);rows=classic_source.text_rows(html)
+   info=diagnostics(rows)
+   if k.isdigit() and not info['marker_counts']:raise ValueError('篇章缺少古注標記；停止保存')
+   parts=[]
+   for row_no,row in enumerate(rows,1):
+    for span in split_row(row):
+     cursor=span['start']
+     for t in segment([span['text']]):
+      parts.append({'text':t,'layer':span['layer'],'source_row':row_no,'source_offset':cursor})
+      cursor+=len(t)
+   if ''.join(x['text'] for x in parts)!=''.join(rows):raise ValueError('段落文字不一致')
    rec={'key':k,'title':LABELS[k],'source':urls[k],'source_sha256':digest(html),
         'source_rights_statement':classic_source.RIGHTS,'source_status':'內容未經校對；底本版本及古注疏待影像核對',
-        'segments':[{'id':f'{k}-{i:04}-{digest(t)[:12]}','text':t} for i,t in enumerate(parts,1)]}
+        'layer_diagnostics':info,'segments':[dict(p,id=f'{k}-{i:04}-{digest(p["text"])[:12]}') for i,p in enumerate(parts,1)]}
    save(src/f'{k}.json',rec)
  records=[]
  for k in selected:
@@ -107,7 +117,7 @@ def run(state, out, fixture=False, offline=False, volume='all'):
   records.append(rec)
  missing_sections=[k for k in selected if k not in {r['key'] for r in records}]
  trans=state/'translations'; trans.mkdir(exist_ok=True)
- queue=[]; unknown={}; approved=0; drafted=0; total=0
+ queue=[]; unknown={}; layer_counts={}; approved=0; drafted=0; total=0
  css='''@page{size:A4;margin:19mm 17mm 19mm}body{font-family:"Noto Serif CJK TC",serif;color:#202b28;font-size:12pt;line-height:1.7}h1,h2{color:#31584e}h1{break-before:page;font-size:22pt}h1:first-of-type{break-before:auto}.meta{font-size:9pt;color:#52615d;overflow-wrap:anywhere}p{margin:0.4em 0}ruby{ruby-position:over}rt{font-size:8pt;color:#46665d} .source{line-height:2.6;overflow-wrap:anywhere}.note{border-left:2px solid #96aaa2;padding-left:10px;font-size:11pt}.pending{color:#80582f;font-size:9pt}'''
  body=['<h1>莊子集釋｜'+VOLUME_LABELS[volume]+'｜自動注音研讀初稿</h1>'+('<p class="pending">局部測試樣本，非全篇。</p>' if fixture else '')+'<p>尚未完成校勘。所有機器注音均待人工覆核；未填寫的今譯或註釋不以生成文字冒充。古注及校記依電子來源原次序保留，尚未獨立核對。序錄及三十三篇分別計算。</p>']
  body.append('<h2>篇目與收錄狀態</h2><ul>'+''.join('<li>'+escape(LABELS[k])+('（未收錄）' if k in missing_sections else '（已有底本，待校）')+'</li>' for k in selected)+'</ul>')
@@ -118,21 +128,22 @@ def run(state, out, fixture=False, offline=False, volume='all'):
   r=readings(''.join(s['text'] for s in rec['segments']))
   for s in rec['segments']:
    total+=1; sid=s['id']; text=s['text']; a=trans/f'{sid}.json'; d=load(a) if a.exists() else {}
+   layer=s.get('layer','unclassified');layer_counts[layer]=layer_counts.get(layer,0)+1
    valid=d.get('source_text_sha256')==digest(text) and all(isinstance(d.get(x),str) and d[x].strip() for x in ('translation','notes'))
    if valid:drafted+=1
    reviewed=valid and d.get('reviewed') is True and isinstance(d.get('reviewer'),str) and d['reviewer'].strip()
    if reviewed:approved+=1
-   if not reviewed:queue.append({'id':sid,'source_text_sha256':digest(text),'text':text,'status':'待覆核' if valid else '待今譯及註釋'})
+   if not reviewed:queue.append({'id':sid,'source_text_sha256':digest(text),'text':text,'layer':layer,'status':'待覆核' if valid else '待今譯及註釋'})
    tokens=[]
    for c in text:
     if c in r:
      b=r[c];tokens.append(f'<ruby>{escape(c)}<rt>{escape(b)}</rt></ruby>')
      if b=='待考':unknown[c]=unknown.get(c,0)+1
     else:tokens.append(escape(c))
-   body.append(f'<p class="meta">段落 {sid}</p><p class="source">{"".join(tokens)}</p>')
+   body.append(f'<p class="meta">段落 {sid}｜{escape(DISPLAY.get(layer,"歸屬待辨"))}</p><p class="source">{"".join(tokens)}</p>')
    if valid:body.append(f'<div class="note"><p>白話今譯（{"已標記覆核" if reviewed else "初稿"}）：{escape(d["translation"])}</p><p>註釋：{escape(d["notes"])}</p></div>')
    else:body.append('<p class="pending">白話今譯與現代註釋：尚待編寫。</p>')
- report={'source_sections':len(records),'chapters':0 if fixture else sum(x['key'].isdigit() for x in records),'expected_chapters':sum(k.isdigit() for k in selected),'volume':volume,'missing_sections':missing_sections,'source_coverage_complete':not fixture and not missing_sections,'segments':total,'translation_drafts':drafted,'translation_review_marked':approved,'unresolved_readings':unknown,'all_readings_reviewed':False,'collation_verified':False,'final_edition':False,'fixture':fixture}
+ report={'source_sections':len(records),'chapters':0 if fixture else sum(x['key'].isdigit() for x in records),'expected_chapters':sum(k.isdigit() for k in selected),'volume':volume,'missing_sections':missing_sections,'source_coverage_complete':not fixture and not missing_sections,'segments':total,'candidate_layer_counts':layer_counts,'attribution_verified':False,'translation_drafts':drafted,'translation_review_marked':approved,'unresolved_readings':unknown,'all_readings_reviewed':False,'collation_verified':False,'final_edition':False,'fixture':fixture}
  save(out/'progress.json',report);save(out/'translation-queue.json',queue)
  (out/'draft.html').write_text('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>莊子集釋｜注音初稿</title><style>'+css+'</style><body>'+''.join(body)+'</body></html>',encoding='utf8')
  print(json.dumps(report,ensure_ascii=False))

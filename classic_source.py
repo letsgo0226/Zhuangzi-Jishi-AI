@@ -4,6 +4,7 @@ Ancient books are distinguished from modern site articles. No claim of
 independent legal or textual verification; owner approval remains required.
 """
 import re
+from layers import diagnostics
 from urllib.parse import urljoin,urlparse
 import requests
 from bs4 import BeautifulSoup
@@ -63,9 +64,11 @@ if __name__=='__main__':
     import json,time
     urls=catalog(fetch_html(BASE));time.sleep(2)
     rows=text_rows(fetch_html(urls['01']))
-    text=''.join(rows)
-    markers={k:text.count(k) for k in ('〖注〗','〖疏〗','〖釋文〗','〖校〗','慶藩案')}
-    if not all(markers[k] for k in ('〖注〗','〖疏〗','〖釋文〗','慶藩案')):
-        raise ValueError('Expected annotation markers not found')
-    print(json.dumps({'catalog_sections':len(urls),'first_chapter_chars':len(text),'marker_counts':markers,
-        'source_status':'uncollated candidate','published_text':False},ensure_ascii=False))
+    report=diagnostics(rows)
+    # Report metadata even on failure; do not print the unapproved source text.
+    report.update({'catalog_sections':len(urls),'first_chapter_url':urls['01'],
+        'source_status':'uncollated candidate','published_text':False})
+    print(json.dumps(report,ensure_ascii=False),flush=True)
+    required={'guo_xiang_candidate','cheng_xuanying_candidate','lu_deming_candidate','guo_qingfan_candidate'}
+    if not required<=set(report['marker_counts']):
+        raise ValueError('Expected annotation markers not found; inspect diagnostic counts')
