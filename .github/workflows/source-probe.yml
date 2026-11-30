@@ -1,0 +1,22 @@
+name: Candidate source probe
+on:
+  pull_request:
+    paths:
+      - 'classic_source.py'
+      - 'tests/test_classic_source.py'
+      - '.github/workflows/source-probe.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.event.repository.visibility == 'public' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install beautifulsoup4==4.13.4 requests==2.32.5
+      - run: python -m unittest discover -s tests -p test_classic_source.py
+      - name: Read-only catalog and first-section structure probe
+        run: python classic_source.py

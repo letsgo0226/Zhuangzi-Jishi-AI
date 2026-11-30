@@ -1,0 +1,69 @@
+{
+  "edition": "清光緒二十年（1894）思賢講舍刻本，十卷八冊",
+  "catalog": "https://commons.wikimedia.org/wiki/Category:莊子集釋",
+  "source": "天津圖書館／中國國家圖書館，Wikimedia Commons",
+  "status": "cataloged; individual page content and all file rights still to verify",
+  "volumes": [
+    {
+      "volume": 1,
+      "pages": 71,
+      "file_title": "NLC892-GBZX0301010209-248262 莊子集釋 十卷 第1冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248262_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC1%E5%86%8A.pdf",
+      "rights_status": "Commons page observed: public domain mark"
+    },
+    {
+      "volume": 2,
+      "pages": 58,
+      "file_title": "NLC892-GBZX0301010209-248263 莊子集釋 十卷 第2冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248263_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC2%E5%86%8A.pdf",
+      "rights_status": "Commons page observed: public domain mark"
+    },
+    {
+      "volume": 3,
+      "pages": 98,
+      "file_title": "NLC892-GBZX0301010209-248305 莊子集釋 十卷 第3冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248305_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC3%E5%86%8A.pdf",
+      "rights_status": "catalog only; file-level rights pending"
+    },
+    {
+      "volume": 4,
+      "pages": 65,
+      "file_title": "NLC892-GBZX0301010209-248302 莊子集釋 十卷 第4冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248302_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC4%E5%86%8A.pdf",
+      "rights_status": "catalog only; file-level rights pending"
+    },
+    {
+      "volume": 5,
+      "pages": 49,
+      "file_title": "NLC892-GBZX0301010209-248303 莊子集釋 十卷 第5冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248303_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC5%E5%86%8A.pdf",
+      "rights_status": "Commons page observed: public domain mark"
+    },
+    {
+      "volume": 6,
+      "pages": 66,
+      "file_title": "NLC892-GBZX0301010209-248304 莊子集釋 十卷 第6冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248304_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC6%E5%86%8A.pdf",
+      "rights_status": "catalog only; file-level rights pending"
+    },
+    {
+      "volume": 7,
+      "pages": 74,
+      "file_title": "NLC892-GBZX0301010209-248358 莊子集釋 十卷 第7冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248358_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC7%E5%86%8A.pdf",
+      "rights_status": "catalog only; file-level rights pending"
+    },
+    {
+      "volume": 8,
+      "pages": 98,
+      "file_title": "NLC892-GBZX0301010209-248355 莊子集釋 十卷 第8冊.pdf",
+      "file_page": "https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301010209-248355_%E8%8E%8A%E5%AD%90%E9%9B%86%E9%87%8B_%E5%8D%81%E5%8D%B7_%E7%AC%AC8%E5%86%8A.pdf",
+      "rights_status": "catalog only; file-level rights pending"
+    }
+  ],
+  "candidate_transcription": {
+    "catalog": "https://www.chineseclassic.com/content/438",
+    "rights_statement": "https://www.chineseclassic.com/about",
+    "status": "site states ancient books and digitized editions may be freely used and redistributed; individual rights/provenance, modern article exclusions and textual accuracy require review"
+  }
+}
