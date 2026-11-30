@@ -49,19 +49,25 @@ jobs:
           printf '%s  %s\n' "$MODEL_SHA256" "$RUNNER_TEMP/model.gguf" | sha256sum --check
       - name: Actual CPU inference and PDF integration
         run: |
-          timeout 480 .venv/bin/python translate.py --queue out/smoke-input.json --state "$RUNNER_TEMP/translation-fixture" --model "$RUNNER_TEMP/model.gguf" --sha256 "$MODEL_SHA256" --limit 2
+          status=0
+          timeout 480 .venv/bin/python translate.py --queue out/smoke-input.json --state "$RUNNER_TEMP/translation-fixture" --model "$RUNNER_TEMP/model.gguf" --sha256 "$MODEL_SHA256" --limit 2 > out/inference-report.json || status=$?
+          cat out/inference-report.json
+          printf "%s\n" "$status" > out/inference-exit-code.txt
           .venv/bin/python build.py --fixture --state "$RUNNER_TEMP/translation-fixture" --out out
           .venv/bin/python - <<'PY'
           import json, os, shutil
           from pathlib import Path
           p=Path('out')
           r=json.loads((p/'progress.json').read_text())
-          assert r['translation_drafts']==2 and r['translation_review_marked']==0
+          assert 0 <= r['translation_drafts'] <= 2 and r['translation_review_marked']==0
           assert r['fixture'] is True and r['final_edition'] is False
-          shutil.copytree(Path(os.environ['RUNNER_TEMP'])/'translation-fixture'/'translations',p/'model-drafts')
+          drafts=Path(os.environ['RUNNER_TEMP'])/'translation-fixture'/'translations'
+          if drafts.exists(): shutil.copytree(drafts,p/'model-drafts')
           (p/'review-checklist.txt').write_text('人工覆核：逐句意義是否完整；是否保留鯤鵬轉化及比喻；是否正確區分原文與詮釋；有無虛構典故、漏譯、簡體字。機器結構測試不證明翻譯品質。\n',encoding='utf8')
           PY
           .venv/bin/python render.py out
+          test "$status" -eq 0
+          .venv/bin/python -c "import json; assert json.load(open('out/progress.json'))['translation_drafts']==2"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
