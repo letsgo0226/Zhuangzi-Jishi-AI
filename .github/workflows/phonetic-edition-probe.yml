@@ -1,0 +1,38 @@
+name: Full phonetic edition render probe
+on:
+  pull_request:
+    paths:
+      - 'phonetic_edition.py'
+      - 'tests/test_phonetic_edition.py'
+      - '.github/workflows/phonetic-edition-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: zhuangzi-phonetic-edition-probe
+  cancel-in-progress: false
+jobs:
+  phonetic:
+    if: github.event.repository.visibility == 'public' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare free CPU rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y icu-devtools fonts-noto-cjk poppler-utils python3-venv
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m playwright install --with-deps chromium
+          .venv/bin/python -m unittest discover -s tests -p test_phonetic_edition.py
+      - name: Render all sections and merge draft volumes in temporary storage
+        run: .venv/bin/python phonetic_edition.py --local-draft-only --out "$RUNNER_TEMP/phonetic-book" --summary phonetic-summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phonetic-edition-metadata-only
+          path: phonetic-summary.json
+          if-no-files-found: warn
+          retention-days: 7
