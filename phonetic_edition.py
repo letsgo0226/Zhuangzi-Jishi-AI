@@ -8,8 +8,9 @@ from bs4 import BeautifulSoup
 from build import KEYS, LABELS, VOLUMES, readings, HAN, digest, make_classic_record
 from classic_source import BASE, RIGHTS, catalog, fetch_html
 from chapter_probe import verify_rows
+from contextual_readings import contextual
 
-CSS='''@page{size:A4;margin:20mm 17mm}body{font-family:"Noto Serif CJK TC",serif;font-size:12pt;line-height:2.4;color:#202b28}h1{font-size:23pt;line-height:1.4;color:#31584e}p{margin:0 0 0.65em}ruby{ruby-position:over}rt{font-size:8pt;color:#31584e}.meta{font-size:9pt;line-height:1.5;overflow-wrap:anywhere}.source{overflow-wrap:anywhere}'''
+CSS='''@page{size:A4;margin:20mm 17mm}body{font-family:"Noto Serif CJK TC",serif;font-size:12pt;line-height:2.4;color:#202b28}h1{font-size:23pt;line-height:1.4;color:#31584e}p{margin:0 0 0.65em}ruby{ruby-position:over}rt{font-size:8pt;color:#31584e}.meta{font-size:9pt;line-height:1.5;overflow-wrap:anywhere}.source{overflow-wrap:anywhere}.priority_review rt{color:#9A521C}.context_candidate rt{color:#245E86}'''
 def source_rows(rec):
     verify_rows(rec)
     rows=[]
@@ -22,14 +23,19 @@ def source_rows(rec):
 def make_html(rec):
     rows=source_rows(rec)
     table=readings(''.join(rows))
-    body=[]
-    for row in rows:
+    body=[]; reading_counts={}; review=[]
+    for row_no,row in enumerate(rows,1):
+        entries=contextual(row,table,rec['key'])
+        by_offset={x['offset']:x for x in entries}
+        for e in entries:
+            status=e['status'];reading_counts[status]=reading_counts.get(status,0)+1
+            if status!='machine_unreviewed':review.append(dict(e,source_row=row_no,source_row_sha256=digest(row)))
         body.append('<p class="source">'+''.join(
-            '<ruby>'+escape(c)+'<rt>'+escape(table[c])+'</rt></ruby>' if c in table else escape(c)
-            for c in row)+'</p>')
+            '<ruby class="'+by_offset[i]['status']+'">'+escape(c)+'<rt>'+escape(by_offset[i]['reading'])+'</rt></ruby>' if i in by_offset else escape(c)
+            for i,c in enumerate(row))+'</p>')
     result=('<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><style>'+CSS+
             '</style><body><h1>莊子集釋｜'+escape(rec['title'])+
-            '</h1><p class="meta">全層原文・現代注音初稿。保留底本古注、疏、釋文及校記原次序；機器注音未經人工校訂。非白話譯註版。</p>'+
+            '</h1><p class="meta">全層原文・現代注音初稿。保留底本古注、疏、釋文及校記原次序；機器注音未經人工校訂。藍色為有來源的語境候選，棕色為優先待考；其他字亦未覆核。非白話譯註版。</p>'+
             '<p class="meta">來源：'+escape(rec['source'])+'<br>來源聲明：'+escape(RIGHTS)+
             '<br>原文列 SHA-256：'+rec['source_rows_sha256']+'</p>'+''.join(body)+'</body></html>')
     # The HTML is lossless with respect to the extracted, whitespace-normalized rows.
@@ -44,7 +50,7 @@ def make_html(rec):
         if el.get_text()!=row:raise ValueError('Original text mismatch')
     return result,{'characters':sum(map(len,rows)),'rows':len(rows),'ruby_count':n,
                    'unresolved_reading_types':sum(v=='待考' for v in table.values()),
-                   'source_row_sha256':rec['source_rows_sha256']}
+                   'source_row_sha256':rec['source_rows_sha256'],'reading_status_counts':reading_counts,'review_candidates':review}
 
 def pdf_pages(path):
     info=subprocess.check_output(['pdfinfo',str(path)],text=True)
@@ -88,6 +94,7 @@ def generate(out,summary,html_only=False):
                     rec=make_classic_record(k,urls[k],fetch_html(urls[k]))
                     html,metrics=make_html(rec)
                     stem=out/'chapters'/k
+                    stem.with_suffix('.reading-review.json').write_text(json.dumps(metrics.pop('review_candidates'),ensure_ascii=False,indent=2),encoding='utf8')
                     stem.with_suffix('.html').write_text(html,encoding='utf8')
                     if browser is not None:
                         page=browser.new_page()
@@ -99,7 +106,7 @@ def generate(out,summary,html_only=False):
                                      header_template='<span></span>',
                                      footer_template='<div style="width:100%;text-align:center;font-size:9px;color:#555">'+
                                      escape(LABELS[k])+'　<span class="pageNumber"></span> / <span class="totalPages"></span></div>',
-                                     print_background=True,timeout=120000)
+                                     print_background=True)
                         finally:page.close()
                         record.update(pages=pdf_pages(pdf),pdf_bytes=pdf.stat().st_size,pdf_sha256=file_sha(pdf))
                     record.update(metrics,status='html_only' if html_only else 'rendered')
