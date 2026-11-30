@@ -2,9 +2,9 @@
 import re
 from collections import Counter
 RULES=(
-    ('小知不及大知',{1:'ㄓˋ',5:'ㄓˋ'},'https://kangchan.video.nccu.edu.tw/media/77','https://dict.revised.moe.edu.tw/dictView.jsp?ID=7585'),
+    ('小知不及大知',{1:'ㄓˋ',5:'ㄓˋ'},'https://www.chineseclassic.com/content/443','https://dict.revised.moe.edu.tw/dictView.jsp?ID=7585'),
     ('奚以知其然也',{2:'ㄓ'},'https://www.chineseclassic.com/content/443','https://dict.revised.moe.edu.tw/dictView.jsp?ID=7585'),
-    ('未數數然也',{1:'ㄕㄨㄛˋ',2:'ㄕㄨㄛˋ'},'https://www.chineseclassic.com/content/443','https://dict.revised.moe.edu.tw/dictView.jsp?ID=133534'),
+    ('未數數然也',{1:'ㄕㄨㄛˋ',2:'ㄕㄨㄛˋ'},'https://www.chineseclassic.com/content/443','https://dict.revised.moe.edu.tw/dictView.jsp?ID=134045'),
     ('搶榆枋',{0:'ㄑㄧㄤ'},'https://www.chineseclassic.com/content/443','https://dict.revised.moe.edu.tw/dictView.jsp?ID=6560'),
     ('槍榆枋',{0:'ㄑㄧㄤ'},'https://www.chineseclassic.com/content/443','https://dict.revised.moe.edu.tw/dictView.jsp?ID=6563'),
 )
