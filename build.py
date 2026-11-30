@@ -11,6 +11,8 @@ NUM='一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 
 PREFACES=['莊子集釋序','郭象莊子序','經典釋文序錄','成玄英莊子序']
 KEYS=[f'序{i+1}' for i in range(4)]+[f'{i+1:02}' for i in range(33)]
 LABELS=dict(zip(KEYS,PREFACES+TITLES))
+VOLUMES={'all':KEYS,'inner':KEYS[:11],'outer':KEYS[11:26],'misc':KEYS[26:]}
+VOLUME_LABELS={'all':'全本合訂','inner':'上冊・序錄及內篇','outer':'中冊・外篇','misc':'下冊・雜篇'}
 HAN=re.compile(r'[\u3400-\u9fff\U00020000-\U000323af]')
 BPM=re.compile(r'[ㄅ-ㄩˊˇˋ˙]+')
 def digest(s): return hashlib.sha256(s.encode()).hexdigest()
@@ -67,21 +69,41 @@ def readings(text):
  raw=subprocess.check_output(['uconv','-x','Han-Latin; Latin-Bopomofo'],input=('\n'.join(chars)+'\n').encode()).decode().splitlines()
  if len(raw)!=len(chars):raise ValueError('字音對齊失敗')
  return {c:b if BPM.fullmatch(b) else '待考' for c,b in zip(chars,raw)}
-def run(state, out, fixture=False):
+def run(state, out, fixture=False, offline=False, volume='all'):
+ if volume not in VOLUMES: raise ValueError('未知分冊')
+ if fixture and (offline or volume!='all'): raise ValueError('fixture 必須使用獨立測試資料夾')
+ if volume!='all' and not offline: raise ValueError('分冊輸出只允許離線建置')
+ selected=VOLUMES[volume]
  state.mkdir(parents=True,exist_ok=True);out.mkdir(parents=True,exist_ok=True)
  src=state/'sources'; src.mkdir(exist_ok=True)
  if fixture:
+  for p in src.glob('*.json'):
+   old=load(p)
+   if not str(old.get('source','')).startswith('fixture:'): raise ValueError('拒絕覆蓋非測試底本')
   h='<html><body><h1>逍遙遊第一</h1><p>北冥有魚，其名為鯤。鯤之大，不知其幾千里也。</p><p>化而為鳥，其名為鵬。鵬之背，不知其幾千里也；怒而飛，其翼若垂天之雲。</p><p>是鳥也，海運則將徙於南冥。南冥者，天池也。齊諧者，志怪者也。至人無己，神人無功，聖人無名。</p></body></html>'
   save(src/'01.json',make_record('01','fixture:局部測試非全篇',h))
- else:
+ elif not offline:
   missing=[k for k in KEYS if not (src/f'{k}.json').exists()]
   if missing:
    urls=index(fetch(BASE));time.sleep(1);k=missing[0];html=fetch(urls[k]);save(src/f'{k}.json',make_record(k,urls[k],html))
- records=[load(src/f'{k}.json') for k in KEYS if (src/f'{k}.json').exists()]
+ records=[]
+ for k in selected:
+  p=src/f'{k}.json'
+  if not p.exists(): continue
+  rec=load(p)
+  if rec.get('key')!=k or rec.get('title')!=LABELS[k]: raise ValueError('底本篇章標識不一致：'+k)
+  if not fixture and str(rec.get('source','')).startswith('fixture:'): raise ValueError('測試底本不可進入正式分冊')
+  if not rec.get('segments'): raise ValueError('底本無段落：'+k)
+  for i,seg in enumerate(rec['segments'],1):
+   if not isinstance(seg.get('text'),str) or not seg['text'].strip() or seg.get('id')!=f'{k}-{i:04}-{digest(seg["text"])[:12]}':
+    raise ValueError('底本段落識別碼不一致：'+k)
+  records.append(rec)
+ missing_sections=[k for k in selected if k not in {r['key'] for r in records}]
  trans=state/'translations'; trans.mkdir(exist_ok=True)
  queue=[]; unknown={}; approved=0; drafted=0; total=0
  css='''@page{size:A4;margin:19mm 17mm 19mm}body{font-family:"Noto Serif CJK TC",serif;color:#202b28;font-size:12pt;line-height:1.7}h1,h2{color:#31584e}h1{break-before:page;font-size:22pt}h1:first-of-type{break-before:auto}.meta{font-size:9pt;color:#52615d;overflow-wrap:anywhere}p{margin:0.4em 0}ruby{ruby-position:over}rt{font-size:8pt;color:#46665d} .source{line-height:2.6;overflow-wrap:anywhere}.note{border-left:2px solid #96aaa2;padding-left:10px;font-size:11pt}.pending{color:#80582f;font-size:9pt}'''
- body=['<h1>莊子集釋｜自動注音研讀初稿</h1>'+('<p class="pending">局部測試樣本，非全篇。</p>' if fixture else '')+'<p>尚未完成校勘。所有機器注音均待人工覆核；未填寫的今譯或註釋不以生成文字冒充。古注及校記依電子來源原次序保留，尚未獨立核對。序錄及三十三篇分別計算。</p>']
+ body=['<h1>莊子集釋｜'+VOLUME_LABELS[volume]+'｜自動注音研讀初稿</h1>'+('<p class="pending">局部測試樣本，非全篇。</p>' if fixture else '')+'<p>尚未完成校勘。所有機器注音均待人工覆核；未填寫的今譯或註釋不以生成文字冒充。古注及校記依電子來源原次序保留，尚未獨立核對。序錄及三十三篇分別計算。</p>']
+ body.append('<h2>篇目與收錄狀態</h2><ul>'+''.join('<li>'+escape(LABELS[k])+('（未收錄）' if k in missing_sections else '（已有底本，待校）')+'</li>' for k in selected)+'</ul>')
  for rec in records:
   body.append(f'<h1>{escape(rec["title"])}</h1><p class="meta">來源：{escape(rec["source"])}<br>SHA-256：{rec["source_sha256"]}</p>')
   r=readings(''.join(s['text'] for s in rec['segments']))
@@ -101,9 +123,10 @@ def run(state, out, fixture=False):
    body.append(f'<p class="meta">段落 {sid}</p><p class="source">{"".join(tokens)}</p>')
    if valid:body.append(f'<div class="note"><p>白話今譯（{"已標記覆核" if reviewed else "初稿"}）：{escape(d["translation"])}</p><p>註釋：{escape(d["notes"])}</p></div>')
    else:body.append('<p class="pending">白話今譯與現代註釋：尚待編寫。</p>')
- report={'source_sections':len(records),'chapters':0 if fixture else sum(x['key'].isdigit() for x in records),'expected_chapters':33,'segments':total,'translation_drafts':drafted,'translation_review_marked':approved,'unresolved_readings':unknown,'all_readings_reviewed':False,'collation_verified':False,'final_edition':False,'fixture':fixture}
+ report={'source_sections':len(records),'chapters':0 if fixture else sum(x['key'].isdigit() for x in records),'expected_chapters':sum(k.isdigit() for k in selected),'volume':volume,'missing_sections':missing_sections,'source_coverage_complete':not fixture and not missing_sections,'segments':total,'translation_drafts':drafted,'translation_review_marked':approved,'unresolved_readings':unknown,'all_readings_reviewed':False,'collation_verified':False,'final_edition':False,'fixture':fixture}
  save(out/'progress.json',report);save(out/'translation-queue.json',queue)
  (out/'draft.html').write_text('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>莊子集釋｜注音初稿</title><style>'+css+'</style><body>'+''.join(body)+'</body></html>',encoding='utf8')
  print(json.dumps(report,ensure_ascii=False))
+ return report
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--state',type=Path,default=Path('state'));p.add_argument('--out',type=Path,default=Path('out'));p.add_argument('--fixture',action='store_true');a=p.parse_args();run(a.state,a.out,a.fixture)
+ p=argparse.ArgumentParser();p.add_argument('--state',type=Path,default=Path('state'));p.add_argument('--out',type=Path,default=Path('out'));p.add_argument('--fixture',action='store_true');p.add_argument('--offline',action='store_true');p.add_argument('--volume',choices=VOLUMES,default='all');a=p.parse_args();run(a.state,a.out,a.fixture,a.offline,a.volume)
