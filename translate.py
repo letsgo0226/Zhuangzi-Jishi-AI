@@ -65,14 +65,22 @@ def run(queue, dest, infer, model_hash, limit):
             continue
         if len(created)+len(errors)>=limit: break
         try:
-            record=draft(item,infer,model_hash)
+            for attempt in range(2):
+                try:
+                    record=draft(item,infer,model_hash)
+                    break
+                except ValueError:
+                    if attempt==1: raise
             # Exclusive creation: never replace prior drafts or reviews.
             with path.open('x',encoding='utf8') as f:
                 json.dump(record,f,ensure_ascii=False,indent=2)
                 f.write('\n')
             created.append(sid)
         except (ValueError,RuntimeError,KeyError,IndexError) as e:
-            errors.append({'id':sid,'error':type(e).__name__})
+            # Report controlled error categories, not arbitrary model output.
+            known={'Unexpected generated schema','Invalid generated text','Truncated response'}
+            reason=str(e) if type(e) is ValueError and str(e) in known else type(e).__name__
+            errors.append({'id':sid,'error':reason})
     return {'created':created,'failed':errors,'reviewed':0}
 
 def main():
@@ -94,7 +102,10 @@ def main():
     def infer(system,user):
         r=llm.create_chat_completion(messages=[{'role':'system','content':system},
             {'role':'user','content':user}],temperature=0,max_tokens=1536,
-            response_format={'type':'json_object'})
+            response_format={'type':'json_object','schema':{
+                'type':'object','properties':{'translation':{'type':'string'},
+                'notes':{'type':'string'}},'required':['translation','notes'],
+                'additionalProperties':False}})
         if r['choices'][0].get('finish_reason')!='stop':
             raise ValueError('Truncated response')
         return r['choices'][0]['message']['content']
